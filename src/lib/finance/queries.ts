@@ -226,7 +226,12 @@ export async function getTransactions(ctx: Ctx, f: TransactionFilters) {
   if (f.type) query = query.eq("type", f.type);
   if (f.status) query = query.eq("status", f.status);
   if (f.accountId) query = query.eq("account_id", f.accountId);
-  if (f.categoryId) query = query.eq("category_id", f.categoryId);
+  if (f.categoryId) {
+    // Escolher a categoria-mãe inclui as subcategorias, para bater com os totais do painel.
+    const { data: subs, error } = await supabase.from("categories").select("id").eq("parent_id", f.categoryId).returns<{ id: string }[]>();
+    if (error) throw new Error("Falha ao carregar categorias");
+    query = query.in("category_id", [f.categoryId, ...(subs ?? []).map((c) => c.id)]);
+  }
   if (f.fixed) query = query.eq("is_fixed", f.fixed === "fixed");
   const [column, dir] = sort.startsWith("amount") ? ["amount_cents", sort] : ["occurred_on", sort];
   query = query

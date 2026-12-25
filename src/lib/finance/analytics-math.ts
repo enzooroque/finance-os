@@ -22,27 +22,6 @@ export function monthlyTotals(rows: TxLite[], months: string[]) {
   return months.map((m) => map.get(m)!);
 }
 
-/** Despesas por categoria-mãe, maiores primeiro; o que passar de `top` vira "Outras". */
-export function expensesByCategory(
-  rows: TxLite[],
-  categories: { id: string; name: string; parentId: string | null }[],
-  top = 6,
-): { name: string; cents: number }[] {
-  const byId = new Map(categories.map((c) => [c.id, c]));
-  const totals = new Map<string, number>();
-  for (const r of rows) {
-    if (r.type !== "expense") continue;
-    const cat = r.category_id ? byId.get(r.category_id) : undefined;
-    const parent = cat?.parentId ? byId.get(cat.parentId) : cat;
-    const name = parent?.name ?? "Sem categoria";
-    totals.set(name, (totals.get(name) ?? 0) + Number(r.amount_cents));
-  }
-  const sorted = [...totals.entries()].map(([name, cents]) => ({ name, cents })).sort((a, b) => b.cents - a.cents);
-  if (sorted.length <= top) return sorted;
-  const rest = sorted.slice(top - 1).reduce((s, x) => s + x.cents, 0);
-  return [...sorted.slice(0, top - 1), { name: "Outras", cents: rest }];
-}
-
 /**
  * Saldo no fim de cada mês, andando para trás a partir do saldo atual:
  * saldo(fim de M) = saldo(fim de M+1) − fluxo de caixa líquido de M+1.

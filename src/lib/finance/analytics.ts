@@ -1,8 +1,9 @@
 import "server-only";
 import { addMonthsClamped, daysInMonth } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
-import { balanceHistory, expensesByCategory, lastMonths, monthlyTotals, type TxLite } from "./analytics-math";
+import { balanceHistory, lastMonths, monthlyTotals, type TxLite } from "./analytics-math";
 import { getCards } from "./cards";
+import { buildInsights, categoryBreakdown, monthKpis, samePeriodSpend, spendByDay, type InsightTx } from "./insights-math";
 import { getGoals, getOccurrences, getRules, getBudgets } from "./planning";
 import { budgetLevel } from "./planning-math";
 import { getAccounts, getCategories, getTransactions, getViewContext, monthRange } from "./queries";
@@ -16,21 +17,39 @@ function viewFilter(ctx: Ctx): { column: "owner_user_id" | "household_id"; value
   return null;
 }
 
+type DashTx = TxLite & {
+  account_id: string | null;
+  status: string;
+  paid_on: string | null;
+  is_fixed: boolean;
+  description: string;
+  installment_purchase_id: string | null;
+};
+const PAGE = 1000; // limite de linhas por resposta do Supabase
+
 /** Lançamentos (receita/despesa) da visão entre duas datas, só as colunas necessárias. */
 async function txBetween(ctx: Ctx, from: string, toExclusive: string) {
   const f = viewFilter(ctx);
-  if (f === "empty") return [] as (TxLite & { account_id: string | null; status: string; paid_on: string | null; is_fixed: boolean })[];
+  if (f === "empty") return [] as DashTx[];
   const supabase = await createClient();
-  let q = supabase
-    .from("transactions")
-    .select("type, amount_cents, occurred_on, category_id, account_id, status, paid_on, is_fixed")
-    .gte("occurred_on", from)
-    .lt("occurred_on", toExclusive);
-  if (f) q = q.eq(f.column, f.value);
+  const rows: DashTx[] = [];
   // shortcut: agrega no app; para muitos anos de dados, mover para uma função SQL.
-  const { data, error } = await q.returns<(TxLite & { account_id: string | null; status: string; paid_on: string | null; is_fixed: boolean })[]>();
-  if (error) throw new Error("Falha ao carregar dados do painel");
-  return data ?? [];
+  for (;;) {
+    let q = supabase
+      .from("transactions")
+      .select("type, amount_cents, occurred_on, category_id, account_id, status, paid_on, is_fixed, description, installment_purchase_id")
+      .gte("occurred_on", from)
+      .lt("occurred_on", toExclusive);
+    if (f) q = q.eq(f.column, f.value);
+    const { data, error } = await q
+      .order("occurred_on")
+      .order("id")
+      .range(rows.length, rows.length + PAGE - 1)
+      .returns<DashTx[]>();
+    if (error) throw new Error("Falha ao carregar dados do painel");
+    rows.push(...(data ?? []));
+    if ((data ?? []).length < PAGE) return rows;
+  }
 }
 
 export async function getDashboardData(ctx: Ctx, month: string, today: string) {
@@ -67,7 +86,15 @@ export async function getDashboardData(ctx: Ctx, month: string, today: string) {
   const balances = balanceHistory(totalBalance, months, net, today);
 
   const monthRows = rows.filter((r) => r.occurred_on.startsWith(month));
-  const byCategory = expensesByCategory(monthRows, categories);
+  const tx: InsightTx[] = rows.map((r) => ({
+    type: r.type,
+    amountCents: Number(r.amount_cents),
+    occurredOn: r.occurred_on,
+    categoryId: r.category_id,
+    description: r.description,
+    isFixed: r.is_fixed,
+    isInstallment: r.installment_purchase_id !== null,
+  }));
 
   // Próximas contas (7 dias) e atrasadas
   const in7days = new Date(Date.parse(`${today}T00:00:00Z`) + 7 * 864e5).toISOString().slice(0, 10);
@@ -127,7 +154,11 @@ export async function getDashboardData(ctx: Ctx, month: string, today: string) {
     current,
     previous,
     series: series.map((s, i) => ({ ...s, balance: balances[i] })),
-    byCategory,
+    kpis: monthKpis({ rows: tx, month, today, balanceCents: totalBalance, pendingBillsCents: billsOut }),
+    samePeriod: samePeriodSpend(tx, month, today),
+    byCategory: categoryBreakdown(tx, categories, month),
+    days: spendByDay(tx, month),
+    insights: buildInsights({ rows: tx, categories, month, today }),
     monthEnd,
     upcoming: upcoming.filter((o) => o.status === "pending").slice(0, 6),
     overdue,

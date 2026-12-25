@@ -6,7 +6,9 @@ import { InstallCard } from "@/components/pwa/install-card";
 import { BlurFade } from "@/components/ui/blur-fade";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Amount, MonthNav, monthLabel, parseMonth } from "@/components/finance/bits";
-import { BalanceChart, CategoryBars, IncomeExpenseChart } from "@/components/finance/charts";
+import { BalanceChart, IncomeExpenseChart } from "@/components/finance/charts";
+import { DaySpend } from "@/components/finance/day-spend";
+import { CategoryDonut, InsightList, KpiRow } from "@/components/finance/insights";
 import { TransactionList } from "@/components/finance/transaction-list";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
@@ -85,10 +87,13 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard label="Saldo atual" cents={d.totalBalance} icon={Wallet} tone={d.totalBalance < 0 ? "negative" : "neutral"} hint={isCurrentMonth ? `Previsto fim do mês: ${formatBRL(d.projectedBalance)}` : "Contas ativas"} />
             <StatCard label="Receitas" cents={d.current.income} icon={ArrowUpRight} tone="positive" hint={vsLastMonth(d.current.income, d.previous.income)} />
-            <StatCard label="Despesas" cents={d.current.expense} icon={ArrowDownRight} tone="negative" hint={vsLastMonth(d.current.expense, d.previous.expense)} />
+            <StatCard label="Despesas" cents={d.current.expense} icon={ArrowDownRight} tone="negative" hint={vsLastMonth(d.samePeriod.currentCents, d.samePeriod.previousCents).replace("vs. mês anterior", d.samePeriod.wholeMonth ? "vs. mês anterior" : "vs. mesmo período")} />
             <StatCard label="Resultado" cents={result} icon={Scale} tone={result < 0 ? "negative" : "positive"} hint={vsLastMonth(result, prevResult)} />
+            <KpiRow {...d.kpis} />
           </div>
           </BlurFade>
+
+          <InsightList insights={d.insights} />
 
           {(d.overdue.length > 0 || d.budgetAlerts.length > 0) && (
             <div role="status" className="grid gap-1 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">
@@ -105,6 +110,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
             </div>
           )}
 
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <CategoryDonut slices={d.byCategory} month={month} />
+            <DaySpend key={month} days={d.days} month={month} today={today} />
+          </div>
+
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>
@@ -112,14 +122,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
               </CardHeader>
               <CardContent>
                 <IncomeExpenseChart data={d.series} />
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Despesas por categoria</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {d.byCategory.length ? <CategoryBars data={d.byCategory} /> : <p className="text-sm text-muted-foreground">Nenhuma despesa neste mês.</p>}
               </CardContent>
             </Card>
             <Card>

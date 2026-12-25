@@ -19,12 +19,15 @@ const toneClass: Record<Tone, string> = {
 export function StatCard({
   label,
   cents,
+  text,
   icon: Icon,
   tone = "neutral",
   hint,
 }: {
   label: string;
   cents: number | null;
+  /** Indicador que não é dinheiro ("32%", "2,5 meses"); vale no lugar de `cents`. */
+  text?: string;
   icon: LucideIcon;
   tone?: Tone;
   hint?: string;
@@ -35,8 +38,8 @@ export function StatCard({
         <span className="truncate">{label}</span>
         <Icon className="size-4 shrink-0" />
       </div>
-      <p className={cn("tabular truncate text-lg font-semibold sm:text-2xl tracking-tight", cents !== null && toneClass[tone])}>
-        {cents === null ? <span className="text-muted-foreground">—</span> : <MoneyTicker cents={cents} />}
+      <p className={cn("tabular truncate text-lg font-semibold sm:text-2xl tracking-tight", (text || cents !== null) && toneClass[tone])}>
+        {text ? text : cents === null ? <span className="text-muted-foreground">—</span> : <MoneyTicker cents={cents} />}
       </p>
       {hint && <p className="truncate text-xs text-muted-foreground">{hint}</p>}
     </Card>

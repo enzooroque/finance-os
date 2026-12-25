@@ -53,5 +53,7 @@ npx vercel deploy --prod --yes -b NEXT_PUBLIC_SUPABASE_URL=https://nlyrceqahejiz
 ## Situação atual e ideias pendentes
 - Fases 1–7 concluídas + extras: rendimento por % do CDI (CDI do Banco Central), painel "Pode gastar",
   atalhos rápidos, "O mês em uma conta", desfazer pagamento de fatura, aviso de visão filtrada.
+- Painel inspirado no app Pierre, sem conexão com ele: avisos automáticos, indicadores, anel por categoria
+  e calendário de gastos. Os cálculos ficam em `src/lib/finance/insights-math.ts` (puros e testados).
 - Ainda não testado com as duas contas ao mesmo tempo: convite do espaço e divisão de despesas.
 - Ideias: tela "Esqueci minha senha", CSP (cabeçalho de segurança), leitura de nota fiscal com IA.
